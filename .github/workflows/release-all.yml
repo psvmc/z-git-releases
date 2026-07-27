@@ -16,6 +16,8 @@ permissions:
 
 jobs:
   build:
+    env:
+      WAILS3_VERSION: v3.0.0-alpha2.118
     strategy:
       fail-fast: false
       matrix:
@@ -130,7 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$(go env GOPATH)/bin:$PATH"
-          go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
           cd frontend && npm ci && cd ..
           mkdir -p release
 
