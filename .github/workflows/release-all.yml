@@ -16,8 +16,6 @@ permissions:
 
 jobs:
   build:
-    env:
-      WAILS3_VERSION: v3.0.0-alpha2.118
     strategy:
       fail-fast: false
       matrix:
@@ -132,6 +130,12 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$(go env GOPATH)/bin:$PATH"
+          WAILS3_VERSION="$(grep 'github.com/wailsapp/wails/v3' go.mod | awk '{print $2}')"
+          if [ -z "${WAILS3_VERSION}" ]; then
+            echo "::error::Could not read Wails version from go.mod"
+            exit 1
+          fi
+          echo "Using Wails ${WAILS3_VERSION} (from go.mod)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
           cd frontend && npm ci && cd ..
           mkdir -p release
@@ -152,6 +156,11 @@ jobs:
             fi
           else
             wails3 task darwin:package:universal
+            if [ ! -d bin/ZGit.app ]; then
+              echo "::error::Expected bin/ZGit.app was not produced"
+              ls -la bin/ || true
+              exit 1
+            fi
             ditto -c -k --keepParent bin/ZGit.app release/ZGit-macos-universal.zip
           fi
           ls -la release/
