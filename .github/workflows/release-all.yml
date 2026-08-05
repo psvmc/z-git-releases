@@ -130,6 +130,8 @@ jobs:
         run: |
           set -euo pipefail
           REPO_ROOT="$(pwd)"
+          RELEASE_DIR="${REPO_ROOT}/release"
+          BIN_DIR="${REPO_ROOT}/bin"
           export PATH="$(go env GOPATH)/bin:$PATH"
           WAILS3_VERSION="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           if [ -z "${WAILS3_VERSION}" ]; then
@@ -138,39 +140,55 @@ jobs:
           fi
           echo "Using Wails ${WAILS3_VERSION} (from go.mod)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
-          cd frontend && npm ci && cd "$REPO_ROOT"
-          mkdir -p release
+          cd "${REPO_ROOT}/frontend" && npm ci
+          mkdir -p "${RELEASE_DIR}"
+
+          shopt -s nullglob
 
           if [ "${{ matrix.platform }}" = "windows" ]; then
             if ! command -v makensis >/dev/null 2>&1; then
               echo "::error::makensis not found in PATH after NSIS install"
               exit 1
             fi
-            wails3 task windows:package
-            cd "$REPO_ROOT"
-            cp -f bin/*-installer.exe release/
-          elif [ "${{ matrix.platform }}" = "linux" ]; then
-            if wails3 task linux:create:deb && wails3 task linux:create:rpm; then
-              cd "$REPO_ROOT"
-              cp -f bin/*.deb bin/*.rpm release/ 2>/dev/null || true
-            else
-              wails3 task linux:build
-              cd "$REPO_ROOT"
-              cp -f bin/ZGit release/ZGit-linux-amd64
-            fi
-          else
-            wails3 task darwin:package:universal
-            cd "$REPO_ROOT"
-            APP_BUNDLE="${REPO_ROOT}/bin/ZGit.app"
-            if [ ! -d "$APP_BUNDLE" ]; then
-              echo "::error::Expected ${APP_BUNDLE} was not produced"
-              ls -la "${REPO_ROOT}/bin/" || true
-              find "$REPO_ROOT" -name 'ZGit.app' -type d 2>/dev/null || true
+            (cd "${REPO_ROOT}" && wails3 task windows:package)
+            installers=("${BIN_DIR}"/*-installer.exe)
+            if [ ${#installers[@]} -eq 0 ]; then
+              echo "::error::No installer found in ${BIN_DIR}"
+              ls -la "${BIN_DIR}" || true
               exit 1
             fi
-            ditto -c -k --keepParent "$APP_BUNDLE" "${REPO_ROOT}/release/ZGit-macos-universal.zip"
+            cp -f "${installers[@]}" "${RELEASE_DIR}/"
+          elif [ "${{ matrix.platform }}" = "linux" ]; then
+            if (cd "${REPO_ROOT}" && wails3 task linux:create:deb && wails3 task linux:create:rpm); then
+              packages=("${BIN_DIR}"/*.deb "${BIN_DIR}"/*.rpm)
+              if [ ${#packages[@]} -eq 0 ]; then
+                echo "::error::No deb/rpm packages found in ${BIN_DIR}"
+                ls -la "${BIN_DIR}" || true
+                exit 1
+              fi
+              cp -f "${packages[@]}" "${RELEASE_DIR}/"
+            else
+              (cd "${REPO_ROOT}" && wails3 task linux:build)
+              if [ ! -f "${BIN_DIR}/ZGit" ]; then
+                echo "::error::Expected ${BIN_DIR}/ZGit was not produced"
+                ls -la "${BIN_DIR}" || true
+                exit 1
+              fi
+              cp -f "${BIN_DIR}/ZGit" "${RELEASE_DIR}/ZGit-linux-amd64"
+            fi
+          else
+            (cd "${REPO_ROOT}" && wails3 task darwin:package:universal)
+            APP_BUNDLE="${BIN_DIR}/ZGit.app"
+            if [ ! -d "${APP_BUNDLE}" ]; then
+              echo "::error::Expected ${APP_BUNDLE} was not produced"
+              ls -la "${BIN_DIR}" || true
+              find "${REPO_ROOT}" -name 'ZGit.app' -type d 2>/dev/null || true
+              exit 1
+            fi
+            ditto -c -k --keepParent "${APP_BUNDLE}" "${RELEASE_DIR}/ZGit-macos-universal.zip"
           fi
-          ls -la release/
+
+          ls -la "${RELEASE_DIR}/"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
