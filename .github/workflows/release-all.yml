@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$(go env GOPATH)/bin:$PATH"
-          WAILS3_VERSION="$(grep 'github.com/wailsapp/wails/v3' go.mod | awk '{print $2}')"
+          WAILS3_VERSION="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           if [ -z "${WAILS3_VERSION}" ]; then
             echo "::error::Could not read Wails version from go.mod"
             exit 1
