@@ -102,6 +102,10 @@ jobs:
           cache: npm
           cache-dependency-path: repo/frontend/package-lock.json
 
+      - name: Pin npm version (match package-lock generator)
+        shell: bash
+        run: npm install -g npm@10.9.2 && npm --version
+
       - name: Install NSIS (Windows)
         if: matrix.platform == 'windows'
         shell: pwsh
