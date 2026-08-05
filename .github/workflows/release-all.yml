@@ -129,6 +129,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          REPO_ROOT="$(pwd)"
           export PATH="$(go env GOPATH)/bin:$PATH"
           WAILS3_VERSION="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
           if [ -z "${WAILS3_VERSION}" ]; then
@@ -137,7 +138,7 @@ jobs:
           fi
           echo "Using Wails ${WAILS3_VERSION} (from go.mod)"
           go install "github.com/wailsapp/wails/v3/cmd/wails3@${WAILS3_VERSION}"
-          cd frontend && npm ci && cd ..
+          cd frontend && npm ci && cd "$REPO_ROOT"
           mkdir -p release
 
           if [ "${{ matrix.platform }}" = "windows" ]; then
@@ -146,22 +147,28 @@ jobs:
               exit 1
             fi
             wails3 task windows:package
+            cd "$REPO_ROOT"
             cp -f bin/*-installer.exe release/
           elif [ "${{ matrix.platform }}" = "linux" ]; then
             if wails3 task linux:create:deb && wails3 task linux:create:rpm; then
+              cd "$REPO_ROOT"
               cp -f bin/*.deb bin/*.rpm release/ 2>/dev/null || true
             else
               wails3 task linux:build
+              cd "$REPO_ROOT"
               cp -f bin/ZGit release/ZGit-linux-amd64
             fi
           else
             wails3 task darwin:package:universal
-            if [ ! -d bin/ZGit.app ]; then
-              echo "::error::Expected bin/ZGit.app was not produced"
-              ls -la bin/ || true
+            cd "$REPO_ROOT"
+            APP_BUNDLE="${REPO_ROOT}/bin/ZGit.app"
+            if [ ! -d "$APP_BUNDLE" ]; then
+              echo "::error::Expected ${APP_BUNDLE} was not produced"
+              ls -la "${REPO_ROOT}/bin/" || true
+              find "$REPO_ROOT" -name 'ZGit.app' -type d 2>/dev/null || true
               exit 1
             fi
-            ditto -c -k --keepParent bin/ZGit.app release/ZGit-macos-universal.zip
+            ditto -c -k --keepParent "$APP_BUNDLE" "${REPO_ROOT}/release/ZGit-macos-universal.zip"
           fi
           ls -la release/
 
